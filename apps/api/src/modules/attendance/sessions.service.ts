@@ -173,6 +173,48 @@ export class SessionsService {
     return result;
   }
 
+  async setSessionSuspended(
+    user: AuthenticatedUser,
+    groupId: string,
+    sessionId: string,
+    suspended: boolean,
+  ): Promise<ClassSessionDetail> {
+    await this.access.assertCanAccessGroup(user, groupId);
+    this.assertCanManageAttendance(user);
+
+    const session = await this.prisma.classSession.findFirst({
+      where: { id: sessionId, groupId },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+
+    const nextStatus: ClassSessionStatus = suspended ? 'CANCELLED' : 'SCHEDULED';
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (suspended) {
+        await tx.attendance.deleteMany({ where: { classSessionId: sessionId } });
+      }
+      return tx.classSession.update({
+        where: { id: sessionId },
+        data: {
+          status: nextStatus,
+          ...(suspended ? { attendanceSubmittedAt: null } : {}),
+        },
+        include: { group: { include: { course: true } } },
+      });
+    });
+
+    await this.audit.record({
+      userId: user.id,
+      action: suspended ? 'SESSION_SUSPENDED' : 'SESSION_RESUMED',
+      entity: 'ClassSession',
+      entityId: sessionId,
+      oldValue: { status: session.status },
+      newValue: { status: nextStatus },
+    });
+
+    return this.toDetail(updated);
+  }
+
   async deleteGroupSession(user: AuthenticatedUser, groupId: string, sessionId: string) {
     await this.access.assertCanAccessGroup(user, groupId);
     this.assertCanManageAttendance(user);
@@ -222,7 +264,7 @@ export class SessionsService {
       where: {
         group: groupFilter,
         sessionDate: { gte: date, lte: dateEnd },
-        status: { in: ['SCHEDULED', 'COMPLETED'] },
+        status: { in: ['SCHEDULED', 'COMPLETED', 'CANCELLED'] },
       },
       orderBy: [{ startTime: 'asc' }],
       include: {
@@ -285,7 +327,7 @@ export class SessionsService {
       where: {
         group: groupFilter,
         sessionDate: { gte: fromDate, lte: toDateEnd },
-        status: { in: ['SCHEDULED', 'COMPLETED'] },
+        status: { in: ['SCHEDULED', 'COMPLETED', 'CANCELLED'] },
       },
       orderBy: [{ sessionDate: 'asc' }, { startTime: 'asc' }],
       include: {

@@ -1,4 +1,6 @@
 import type {
+  ArchivedStudentListQuery,
+  ArchivedStudentListResponse,
   CreateStudentRequest,
   ImportStudentsRequest,
   ImportStudentsResponse,
@@ -44,4 +46,12 @@ export function addFamilyMember(studentId: string, memberId: string) {
 
 export function leaveFamily(studentId: string) {
   return api.delete<StudentProfileResponse>(`students/${studentId}/family`);
+}
+
+export function fetchArchivedStudents(query: ArchivedStudentListQuery = {}) {
+  return api.get<ArchivedStudentListResponse>('students/archived', { params: query });
+}
+
+export function restoreStudent(id: string) {
+  return api.post<StudentProfileResponse>(`students/archived/${id}/restore`, {});
 }

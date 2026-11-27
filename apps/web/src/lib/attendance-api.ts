@@ -1,4 +1,5 @@
 import type {
+  ClassSessionDetail,
   ClassSessionListQuery,
   ClassSessionListResponse,
   CreateClassSessionRequest,
@@ -62,4 +63,12 @@ export function fetchSessionAttendance(sessionId: string) {
 
 export function updateSessionAttendance(sessionId: string, data: UpdateSessionAttendanceRequest) {
   return api.put<SessionAttendanceResponse>(`sessions/${sessionId}/attendance`, data);
+}
+
+export function suspendGroupSession(groupId: string, sessionId: string) {
+  return api.patch<ClassSessionDetail>(`groups/${groupId}/sessions/${sessionId}/suspend`, {});
+}
+
+export function resumeGroupSession(groupId: string, sessionId: string) {
+  return api.patch<ClassSessionDetail>(`groups/${groupId}/sessions/${sessionId}/resume`, {});
 }

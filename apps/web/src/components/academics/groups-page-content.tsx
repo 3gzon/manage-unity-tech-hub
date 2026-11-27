@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Plus } from 'lucide-react';
+import { Archive, Plus } from 'lucide-react';
 import type { GroupListItem, GroupListQuery, InstructorOption } from '@unity/types';
 import { archiveGroup, completeGroup, createGroup, fetchCourses, fetchGroups } from '@/lib/academics-api';
 import { fetchInstructorOptions } from '@/lib/instructors-api';
@@ -100,12 +100,22 @@ export function GroupsPageContent() {
             {isAdmin ? 'Manage class groups, schedules, and instructors.' : 'Your assigned groups.'}
           </p>
         </div>
-        {canManage ? (
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Add group
-          </Button>
-        ) : null}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {canManage ? (
+            <Link href="/groups/archived">
+              <Button variant="outline">
+                <Archive className="h-4 w-4" />
+                Archived
+              </Button>
+            </Link>
+          ) : null}
+          {canManage ? (
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Add group
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <div className="grid gap-3 rounded-xl border p-4 md:grid-cols-3">

@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type {
+  ArchivedGroupListItem,
+  ArchivedGroupListResponse,
   CreateGroupRequest,
   GroupDetail,
   GroupListItem,
@@ -10,7 +12,7 @@ import { Prisma } from '@prisma/client';
 import type { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { AuditService } from '../../infrastructure/audit/audit.service';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
-import type { ListGroupsQueryDto } from './dto/group.dto';
+import type { ListArchivedGroupsQueryDto, ListGroupsQueryDto } from './dto/group.dto';
 import { GroupAccessService } from './group-access.service';
 import { formatSchedulesLabel, mapScheduleEntry } from './schedule.util';
 import { currentBranchId } from '../../common/branch/branch-context';
@@ -307,6 +309,92 @@ export class GroupsService {
     });
   }
 
+  async findArchived(user: AuthenticatedUser, query: ListArchivedGroupsQueryDto): Promise<ArchivedGroupListResponse> {
+    this.access.assertCanManageGroups(user);
+
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 20;
+
+    const where: Prisma.GroupWhereInput = {
+      deletedAt: { not: null },
+      ...(query.search
+        ? {
+            OR: [
+              { name: { contains: query.search, mode: 'insensitive' } },
+              { course: { name: { contains: query.search, mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
+      ...monthDeletedGroupFilter(query.month),
+    };
+
+    const [total, groups, monthRows] = await Promise.all([
+      this.prisma.group.count({ where }),
+      this.prisma.group.findMany({
+        where,
+        orderBy: { deletedAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: {
+          course: { select: { id: true, name: true } },
+          instructor: { select: { id: true, firstName: true, lastName: true } },
+        },
+      }),
+      this.prisma.$queryRaw<Array<{ month: string }>>(
+        Prisma.sql`SELECT DISTINCT to_char("deleted_at", 'YYYY-MM') AS month FROM "groups" WHERE "deleted_at" IS NOT NULL ORDER BY month DESC`,
+      ),
+    ]);
+
+    const items: ArchivedGroupListItem[] = groups.map((group) => ({
+      id: group.id,
+      name: group.name,
+      courseId: group.courseId,
+      courseName: group.course.name,
+      instructorId: group.instructorId,
+      instructorName: group.instructor
+        ? `${group.instructor.firstName} ${group.instructor.lastName}`
+        : null,
+      startDate: group.startDate?.toISOString().slice(0, 10) ?? null,
+      endDate: group.endDate?.toISOString().slice(0, 10) ?? null,
+      archivedAt: (group.deletedAt ?? new Date()).toISOString(),
+      archivedMonth: (group.deletedAt ?? new Date()).toISOString().slice(0, 7),
+    }));
+
+    return {
+      data: items,
+      meta: {
+        page,
+        pageSize,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / pageSize)),
+      },
+      months: monthRows.map((row) => row.month),
+    };
+  }
+
+  async restore(user: AuthenticatedUser, id: string) {
+    this.access.assertCanManageGroups(user);
+
+    const group = await this.prisma.group.findFirst({
+      where: { id, deletedAt: { not: null } },
+    });
+    if (!group) throw new NotFoundException('Archived group not found');
+
+    await this.prisma.group.update({
+      where: { id },
+      data: { deletedAt: null, status: 'PLANNED' },
+    });
+
+    await this.audit.record({
+      userId: user.id,
+      action: 'RESTORE',
+      entity: 'Group',
+      entityId: id,
+    });
+
+    return this.findOne(user, id);
+  }
+
   private async assertExists(id: string) {
     const group = await this.prisma.group.findFirst({ where: { id, deletedAt: null } });
     if (!group) throw new NotFoundException('Group not found');
@@ -440,4 +528,15 @@ function dayOfWeekFromDate(value: string): number {
 
 function dateOnly(value: string): Date {
   return new Date(`${value}T00:00:00.000Z`);
+}
+
+function monthDeletedGroupFilter(month?: string): Prisma.GroupWhereInput {
+  if (!month) return {};
+  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!match) return {};
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1;
+  const start = new Date(Date.UTC(year, monthIndex, 1));
+  const end = new Date(Date.UTC(year, monthIndex + 1, 1));
+  return { deletedAt: { gte: start, lt: end } };
 }

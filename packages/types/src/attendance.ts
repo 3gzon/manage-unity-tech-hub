@@ -128,6 +128,7 @@ export interface GroupAttendanceSession {
   startTime: string;
   endTime: string;
   submitted: boolean;
+  suspended: boolean;
 }
 
 export interface GroupStudentAttendanceRecord {
@@ -137,6 +138,7 @@ export interface GroupStudentAttendanceRecord {
   status: AttendanceStatus | null;
   inClass: boolean | null;
   notes: string | null;
+  suspended: boolean;
 }
 
 export type GroupAttendanceMark = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED' | 'CLEAR';

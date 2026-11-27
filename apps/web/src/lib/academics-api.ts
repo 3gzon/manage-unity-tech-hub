@@ -1,4 +1,6 @@
 import type {
+  ArchivedGroupListQuery,
+  ArchivedGroupListResponse,
   CourseDetail,
   CourseListQuery,
   CourseListResponse,
@@ -67,6 +69,14 @@ export function completeGroup(id: string) {
 
 export function archiveGroup(id: string) {
   return api.delete<void>(`groups/${id}`);
+}
+
+export function fetchArchivedGroups(query: ArchivedGroupListQuery = {}) {
+  return api.get<ArchivedGroupListResponse>('groups/archived', { params: query });
+}
+
+export function restoreGroup(id: string) {
+  return api.post<GroupDetail>(`groups/archived/${id}/restore`, {});
 }
 
 export function fetchEnrollments(query: EnrollmentListQuery = {}) {

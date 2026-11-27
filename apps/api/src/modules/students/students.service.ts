@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type {
+  ArchivedStudentListItem,
+  ArchivedStudentListResponse,
   CreateStudentRequest,
   ImportStudentsResponse,
   StudentFamily,
@@ -14,7 +16,7 @@ import { Prisma } from '@prisma/client';
 import type { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { AuditService } from '../../infrastructure/audit/audit.service';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
-import type { ListStudentsQueryDto } from './dto/student.dto';
+import type { ListArchivedStudentsQueryDto, ListStudentsQueryDto } from './dto/student.dto';
 import { StudentAccessService } from './student-access.service';
 import { currentBranchId } from '../../common/branch/branch-context';
 
@@ -429,6 +431,100 @@ export class StudentsService {
     return this.findOne(user, studentId);
   }
 
+  async findArchived(user: AuthenticatedUser, query: ListArchivedStudentsQueryDto): Promise<ArchivedStudentListResponse> {
+    this.access.assertCanMutate(user);
+
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 20;
+
+    const where: Prisma.StudentWhereInput = {
+      deletedAt: { not: null },
+      ...studentNameSearch(query.search),
+      ...monthDeletedFilter(query.month),
+    };
+
+    const [total, students] = await Promise.all([
+      this.prisma.student.count({ where }),
+      this.prisma.student.findMany({
+        where,
+        orderBy: { deletedAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          phone: true,
+          email: true,
+          registrationDate: true,
+          deletedAt: true,
+        },
+      }),
+    ]);
+
+    const months = await this.listArchiveMonths('student');
+
+    const items: ArchivedStudentListItem[] = students.map((student) => ({
+      id: student.id,
+      firstName: student.firstName,
+      lastName: student.lastName,
+      fullName: `${student.firstName} ${student.lastName}`,
+      phone: student.phone,
+      email: student.email,
+      registrationDate: student.registrationDate.toISOString().slice(0, 10),
+      archivedAt: (student.deletedAt ?? new Date()).toISOString(),
+      archivedMonth: (student.deletedAt ?? new Date()).toISOString().slice(0, 7),
+    }));
+
+    return {
+      data: items,
+      meta: {
+        page,
+        pageSize,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / pageSize)),
+      },
+      months,
+    };
+  }
+
+  async restore(user: AuthenticatedUser, id: string): Promise<StudentProfileResponse> {
+    this.access.assertCanMutate(user);
+
+    const student = await this.prisma.student.findFirst({
+      where: { id, deletedAt: { not: null } },
+    });
+    if (!student) {
+      throw new NotFoundException('Archived student not found');
+    }
+
+    await this.prisma.student.update({
+      where: { id },
+      data: { deletedAt: null, status: 'ACTIVE' },
+    });
+
+    await this.audit.record({
+      userId: user.id,
+      action: 'STUDENT_RESTORED',
+      entity: 'Student',
+      entityId: id,
+    });
+
+    return this.findOne(user, id);
+  }
+
+  private async listArchiveMonths(entity: 'student' | 'group'): Promise<string[]> {
+    const rows =
+      entity === 'student'
+        ? await this.prisma.$queryRaw<Array<{ month: string }>>(
+            Prisma.sql`SELECT DISTINCT to_char("deleted_at", 'YYYY-MM') AS month FROM "students" WHERE "deleted_at" IS NOT NULL ORDER BY month DESC`,
+          )
+        : await this.prisma.$queryRaw<Array<{ month: string }>>(
+            Prisma.sql`SELECT DISTINCT to_char("deleted_at", 'YYYY-MM') AS month FROM "groups" WHERE "deleted_at" IS NOT NULL ORDER BY month DESC`,
+          );
+    return rows.map((row) => row.month);
+  }
+
   async archive(user: AuthenticatedUser, id: string) {
     this.access.assertCanMutate(user);
     await this.assertExists(id);
@@ -759,4 +855,15 @@ function studentNameSearch(search?: string): Prisma.StudentWhereInput {
 function phoneKey(phone?: string | null) {
   const digits = phone?.replace(/\D/g, '') ?? '';
   return digits.length >= 8 ? digits.slice(-8) : null;
+}
+
+function monthDeletedFilter(month?: string): Prisma.StudentWhereInput {
+  if (!month) return {};
+  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!match) return {};
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1;
+  const start = new Date(Date.UTC(year, monthIndex, 1));
+  const end = new Date(Date.UTC(year, monthIndex + 1, 1));
+  return { deletedAt: { gte: start, lt: end } };
 }

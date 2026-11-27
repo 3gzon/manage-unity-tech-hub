@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   Min,
   MinLength,
@@ -170,4 +171,28 @@ export class UpdateGroupScheduleDto {
   @ValidateNested({ each: true })
   @Type(() => GroupScheduleDto)
   schedules!: GroupScheduleDto[];
+}
+
+export class ListArchivedGroupsQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number = 1;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize?: number = 20;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'month must be formatted as YYYY-MM' })
+  month?: string;
 }

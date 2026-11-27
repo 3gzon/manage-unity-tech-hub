@@ -192,3 +192,33 @@ export interface StudentFilterOptionsResponse {
   courses: StudentFilterOption[];
   groups: Array<StudentFilterOption & { courseId: string }>;
 }
+
+export interface ArchivedStudentListItem {
+  id: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  phone: string | null;
+  email: string | null;
+  registrationDate: string;
+  archivedAt: string;
+  archivedMonth: string;
+}
+
+export interface ArchivedStudentListQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  month?: string;
+}
+
+export interface ArchivedStudentListResponse {
+  data: ArchivedStudentListItem[];
+  meta: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
+  months: string[];
+}

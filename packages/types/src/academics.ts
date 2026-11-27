@@ -204,6 +204,37 @@ export type CourseListResponse = PaginatedResponse<CourseListItem>;
 export type GroupListResponse = PaginatedResponse<GroupListItem>;
 export type EnrollmentListResponse = PaginatedResponse<EnrollmentListItem>;
 
+export interface ArchivedGroupListItem {
+  id: string;
+  name: string;
+  courseId: string;
+  courseName: string;
+  instructorId: string | null;
+  instructorName: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  archivedAt: string;
+  archivedMonth: string;
+}
+
+export interface ArchivedGroupListQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  month?: string;
+}
+
+export interface ArchivedGroupListResponse {
+  data: ArchivedGroupListItem[];
+  meta: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
+  months: string[];
+}
+
 export const DAY_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 
 export function formatScheduleSummary(schedules: Pick<GroupScheduleEntry, 'dayLabel' | 'startTime' | 'endTime'>[]): string {

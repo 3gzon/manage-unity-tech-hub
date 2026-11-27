@@ -17,6 +17,7 @@ import {
   AddFamilyMemberDto,
   CreateStudentDto,
   ImportStudentsDto,
+  ListArchivedStudentsQueryDto,
   ListStudentsQueryDto,
   UpdateStudentDto,
 } from './dto/student.dto';
@@ -36,6 +37,21 @@ export class StudentsController {
   @Permissions('students.read')
   getFilterOptions(@CurrentUser() user: AuthenticatedUser) {
     return this.studentsService.getFilterOptions(user);
+  }
+
+  @Get('archived')
+  @Permissions('students.archive')
+  findArchived(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ListArchivedStudentsQueryDto,
+  ) {
+    return this.studentsService.findArchived(user, query);
+  }
+
+  @Post('archived/:id/restore')
+  @Permissions('students.archive')
+  restore(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.studentsService.restore(user, id);
   }
 
   @Get(':id')

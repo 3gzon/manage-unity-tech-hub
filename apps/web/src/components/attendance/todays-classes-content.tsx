@@ -72,25 +72,41 @@ export function TodaysClassesContent() {
           ) : classes.length === 0 ? (
             <EmptyState title="No classes on this date" description="Pick another day on the calendar." />
           ) : (
-            classes.map((item) => (
-              <div key={item.sessionId} className="flex flex-col gap-3 rounded-xl border p-4 md:flex-row md:items-center md:justify-between">
-                <div>
-                  <p className="font-medium">{item.groupName}</p>
-                  <p className="text-sm text-muted-foreground">{item.courseName}</p>
-                  <p className="mt-1 text-sm">
-                    {item.startTime} – {item.endTime}
-                  </p>
+            classes.map((item) => {
+              const suspended = item.status === 'CANCELLED';
+              return (
+                <div
+                  key={item.sessionId}
+                  className={`flex flex-col gap-3 rounded-xl border p-4 md:flex-row md:items-center md:justify-between ${
+                    suspended ? 'border-amber-200 bg-amber-50/50' : ''
+                  }`}
+                >
+                  <div>
+                    <p className="font-medium">{item.groupName}</p>
+                    <p className="text-sm text-muted-foreground">{item.courseName}</p>
+                    <p className="mt-1 text-sm">
+                      {item.startTime} – {item.endTime}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {suspended ? (
+                      <Badge variant="outline" className="border-amber-300 text-amber-800">
+                        Suspended
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary">
+                        {item.markedCount}/{item.enrolledCount} marked
+                      </Badge>
+                    )}
+                    <Link href={`/attendance/${item.sessionId}`}>
+                      <Button size="sm" variant={suspended ? 'outline' : 'default'}>
+                        {suspended ? 'View' : item.attendanceSubmitted ? 'Review' : 'Take attendance'}
+                      </Button>
+                    </Link>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="secondary">
-                    {item.markedCount}/{item.enrolledCount} marked
-                  </Badge>
-                  <Link href={`/attendance/${item.sessionId}`}>
-                    <Button size="sm">{item.attendanceSubmitted ? 'Review' : 'Take attendance'}</Button>
-                  </Link>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

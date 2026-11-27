@@ -255,10 +255,19 @@ export function GroupClassPresence({ groupId }: { groupId: string }) {
                   {month.sessions.map((session) => {
                     const heading = columnHeading(session.sessionDate, session.startTime, session.showTime);
                     return (
-                      <th key={session.sessionId} className="w-16 px-1 py-2 text-center font-medium text-[#020D23]">
+                      <th
+                        key={session.sessionId}
+                        className={`w-16 px-1 py-2 text-center font-medium ${
+                          session.suspended ? 'text-amber-700' : 'text-[#020D23]'
+                        }`}
+                      >
                         <span className="block text-xs text-slate-400">{heading.weekday}</span>
                         <span className="block text-sm">{heading.day}</span>
-                        {heading.time ? <span className="block text-[10px] text-slate-400">{heading.time}</span> : null}
+                        {session.suspended ? (
+                          <span className="block text-[10px] text-amber-600">Susp.</span>
+                        ) : heading.time ? (
+                          <span className="block text-[10px] text-slate-400">{heading.time}</span>
+                        ) : null}
                       </th>
                     );
                   })}
@@ -287,9 +296,13 @@ export function GroupClassPresence({ groupId }: { groupId: string }) {
                             record={record}
                             status={cell.status}
                             notes={cell.notes}
-                            canEdit={canEdit}
+                            canEdit={canEdit && !session.suspended}
+                            suspended={session.suspended}
                             label={`${student.studentName}, ${session.sessionDate}`}
-                            onCycle={() => cycleCell(session.sessionId, student.studentId)}
+                            onCycle={() => {
+                              if (session.suspended) return;
+                              cycleCell(session.sessionId, student.studentId);
+                            }}
                             onComment={(anchor) =>
                               setComment({
                                 sessionId: session.sessionId,
@@ -361,6 +374,7 @@ function AttendanceCell({
   label,
   onCycle,
   onComment,
+  suspended,
 }: {
   record?: GroupStudentAttendanceRecord;
   status: AttendanceStatus | null;
@@ -369,10 +383,25 @@ function AttendanceCell({
   label: string;
   onCycle: () => void;
   onComment: (anchor: DOMRect) => void;
+  suspended?: boolean;
 }) {
   const mark = visualMark(status);
   const hasNote = notes.trim().length > 0;
   const markLabel = mark === 'check' ? 'present' : mark === 'cross' ? 'absent' : 'not marked';
+
+  if (suspended) {
+    return (
+      <td className="p-1 text-center">
+        <div
+          className="mx-auto flex h-12 w-14 items-center justify-center rounded-xl bg-amber-50 text-[10px] font-medium uppercase tracking-wide text-amber-700"
+          title={`${label}, class suspended`}
+          aria-label={`${label}, class suspended`}
+        >
+          Susp.
+        </div>
+      </td>
+    );
+  }
 
   return (
     <td className="p-1 text-center">

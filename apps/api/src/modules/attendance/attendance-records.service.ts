@@ -76,6 +76,10 @@ export class AttendanceRecordsService {
     const session = await this.sessions.assertSessionAccess(user, sessionId);
     this.sessions.assertCanManageAttendance(user);
 
+    if (session.status === 'CANCELLED') {
+      throw new BadRequestException('Attendance is suspended for this class day');
+    }
+
     const enrollments = await this.prisma.enrollment.findMany({
       where: { groupId: session.groupId, status: 'ACTIVE', deletedAt: null },
       select: {
@@ -211,7 +215,7 @@ export class AttendanceRecordsService {
 
     const [sessions, enrollments, attendances] = await Promise.all([
       this.prisma.classSession.findMany({
-        where: { groupId, status: { in: ['SCHEDULED', 'COMPLETED'] } },
+        where: { groupId, status: { in: ['SCHEDULED', 'COMPLETED', 'CANCELLED'] } },
         orderBy: [{ sessionDate: 'desc' }, { startTime: 'asc' }],
         select: {
           id: true,
@@ -219,6 +223,7 @@ export class AttendanceRecordsService {
           startTime: true,
           endTime: true,
           attendanceSubmittedAt: true,
+          status: true,
         },
       }),
       this.prisma.enrollment.findMany({
@@ -246,26 +251,31 @@ export class AttendanceRecordsService {
         startTime: session.startTime,
         endTime: session.endTime,
         submitted: Boolean(session.attendanceSubmittedAt),
+        suspended: session.status === 'CANCELLED',
       })),
       students: enrollments.map((enrollment) => {
         const records = sessions.map((session) => {
           const entry = attendanceKey.get(`${session.id}:${enrollment.studentId}`) ?? null;
           const status = entry?.status ?? null;
+          const suspended = session.status === 'CANCELLED';
           return {
             sessionId: session.id,
             sessionDate: session.sessionDate.toISOString().slice(0, 10),
             startTime: session.startTime,
-            status,
-            inClass: status === null ? null : status === 'PRESENT' || status === 'LATE',
+            status: suspended ? null : status,
+            inClass: suspended ? null : status === null ? null : status === 'PRESENT' || status === 'LATE',
             notes: entry?.notes ?? null,
+            suspended,
           };
         });
+
+        const heldSessions = sessions.filter((session) => session.status !== 'CANCELLED');
 
         return {
           studentId: enrollment.studentId,
           studentName: `${enrollment.student.firstName} ${enrollment.student.lastName}`.trim(),
           classesAttended: records.filter((record) => record.inClass === true).length,
-          classesHeld: sessions.length,
+          classesHeld: heldSessions.length,
           months: monthlyAttendance(records),
           records,
         };
@@ -289,6 +299,10 @@ export class AttendanceRecordsService {
     });
     if (sessions.length !== sessionIds.length) {
       throw new BadRequestException('One of these classes is not in this group');
+    }
+    const suspendedSession = sessions.find((session) => session.status === 'CANCELLED');
+    if (suspendedSession) {
+      throw new BadRequestException('Attendance is suspended for this class day');
     }
     const sessionById = new Map(sessions.map((session) => [session.id, session]));
 
@@ -465,12 +479,16 @@ export class AttendanceRecordsService {
 }
 
 function monthlyAttendance(
-  records: Array<{ sessionDate: string; inClass: boolean | null }>,
+  records: Array<{ sessionDate: string; inClass: boolean | null; suspended?: boolean }>,
 ) {
   const months = new Map<string, { attended: number; held: number }>();
   for (const record of records) {
     const month = record.sessionDate.slice(0, 7);
     const current = months.get(month) ?? { attended: 0, held: 0 };
+    if (record.suspended) {
+      months.set(month, current);
+      continue;
+    }
     current.held += 1;
     if (record.inClass) current.attended += 1;
     months.set(month, current);

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Plus, Search, Upload } from 'lucide-react';
+import { Archive, Plus, Search, Upload } from 'lucide-react';
 import type { StudentListItem, StudentListQuery, StudentStatus } from '@unity/types';
 import { fetchInstructors } from '@/lib/instructors-api';
 import { archiveStudent, createStudent, fetchStudentFilterOptions, fetchStudents } from '@/lib/students-api';
@@ -101,18 +101,28 @@ export function StudentsPageContent() {
           <h1 className="text-2xl font-semibold tracking-tight">Students</h1>
           <p className="text-sm text-muted-foreground">Manage student records and guardians.</p>
         </div>
-        {canCreate ? (
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
-              <Upload className="h-4 w-4" />
-              Import CSV
-            </Button>
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="h-4 w-4" />
-              Add student
-            </Button>
-          </div>
-        ) : null}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {canArchive ? (
+            <Link href="/students/archived">
+              <Button variant="outline">
+                <Archive className="h-4 w-4" />
+                Archived
+              </Button>
+            </Link>
+          ) : null}
+          {canCreate ? (
+            <>
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                <Upload className="h-4 w-4" />
+                Import CSV
+              </Button>
+              <Button onClick={() => setCreateOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Add student
+              </Button>
+            </>
+          ) : null}
+        </div>
       </div>
 
       <div className="grid gap-3 rounded-xl border p-4 md:grid-cols-3 lg:grid-cols-7">

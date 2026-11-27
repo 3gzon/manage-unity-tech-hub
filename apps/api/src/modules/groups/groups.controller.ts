@@ -13,7 +13,13 @@ import {
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
-import { CreateGroupDto, ListGroupsQueryDto, UpdateGroupDto, UpdateGroupScheduleDto } from './dto/group.dto';
+import {
+  CreateGroupDto,
+  ListArchivedGroupsQueryDto,
+  ListGroupsQueryDto,
+  UpdateGroupDto,
+  UpdateGroupScheduleDto,
+} from './dto/group.dto';
 import { GroupsService } from './groups.service';
 
 @Controller('groups')
@@ -24,6 +30,21 @@ export class GroupsController {
   @Permissions('groups.read')
   findAll(@CurrentUser() user: AuthenticatedUser, @Query() query: ListGroupsQueryDto) {
     return this.groupsService.findAll(user, query);
+  }
+
+  @Get('archived')
+  @Permissions('groups.manage')
+  findArchived(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ListArchivedGroupsQueryDto,
+  ) {
+    return this.groupsService.findArchived(user, query);
+  }
+
+  @Post('archived/:id/restore')
+  @Permissions('groups.manage')
+  restore(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.groupsService.restore(user, id);
   }
 
   @Get(':id')

@@ -4,15 +4,31 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { AttendanceStatus, SessionAttendanceResponse } from '@unity/types';
-import { fetchSessionAttendance, updateSessionAttendance } from '@/lib/attendance-api';
+import {
+  fetchSessionAttendance,
+  resumeGroupSession,
+  suspendGroupSession,
+  updateSessionAttendance,
+} from '@/lib/attendance-api';
+import { useAuth } from '@/lib/auth/auth-context';
+import { hasPermission } from '@/lib/auth/authorization';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/dashboard/dashboard-states';
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export function SessionAttendanceContent() {
   const params = useParams<{ sessionId: string }>();
+  const { user } = useAuth();
+  const canManage = hasPermission(user, 'attendance.manage');
   const [data, setData] = useState<SessionAttendanceResponse | null>(null);
   const [draft, setDraft] = useState<Record<string, AttendanceStatus>>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -20,6 +36,8 @@ export function SessionAttendanceContent() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [suspendOpen, setSuspendOpen] = useState(false);
+  const [suspending, setSuspending] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -77,6 +95,25 @@ export function SessionAttendanceContent() {
     }
   }
 
+  async function toggleSuspend() {
+    if (!data) return;
+    setSuspending(true);
+    setError(null);
+    try {
+      if (data.session.status === 'CANCELLED') {
+        await resumeGroupSession(data.session.groupId, data.session.id);
+      } else {
+        await suspendGroupSession(data.session.groupId, data.session.id);
+      }
+      setSuspendOpen(false);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update class');
+    } finally {
+      setSuspending(false);
+    }
+  }
+
   if (loading) return <Skeleton className="h-64 w-full" />;
   if (error && !data) {
     return <ErrorState title="Session unavailable" description={error} onRetry={() => void load()} />;
@@ -84,6 +121,7 @@ export function SessionAttendanceContent() {
   if (!data) return null;
 
   const { session } = data;
+  const suspended = session.status === 'CANCELLED';
   const counts = data.records.reduce(
     (summary, record) => {
       const status = draft[record.studentId] ?? record.status;
@@ -105,15 +143,30 @@ export function SessionAttendanceContent() {
             {session.courseName} · {session.sessionDate} · {session.startTime}–{session.endTime}
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => void save(true)} disabled={saving}>
+        <div className="flex flex-wrap gap-2">
+          {canManage ? (
+            <Button
+              variant="outline"
+              onClick={() => setSuspendOpen(true)}
+              disabled={saving || suspending}
+            >
+              {suspended ? 'Resume class' : 'Suspend class'}
+            </Button>
+          ) : null}
+          <Button variant="outline" onClick={() => void save(true)} disabled={saving || suspended}>
             Mark all present
           </Button>
-          <Button onClick={() => void save()} disabled={saving}>
+          <Button onClick={() => void save()} disabled={saving || suspended}>
             {saving ? 'Saving…' : 'Save attendance'}
           </Button>
         </div>
       </div>
+
+      {suspended ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          Attendance is suspended for this day. Absences are not counted. Resume the class to track attendance again.
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-2 text-sm">
         <Badge variant="secondary">Present {counts.PRESENT}</Badge>
@@ -125,7 +178,7 @@ export function SessionAttendanceContent() {
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       {saved ? <p className="text-sm text-muted-foreground">{saved}</p> : null}
 
-      <div className="space-y-3">
+      <div className={`space-y-3 ${suspended ? 'opacity-60 pointer-events-none' : ''}`}>
         {data.records.map((record) => {
           const status = draft[record.studentId] ?? record.status;
           const missingComment = status === 'ABSENT' && !(reasons[record.studentId] ?? '').trim();
@@ -188,6 +241,25 @@ export function SessionAttendanceContent() {
           );
         })}
       </div>
+
+      <Dialog open={suspendOpen} onOpenChange={setSuspendOpen}>
+        <DialogHeader>
+          <DialogTitle>{suspended ? 'Resume this class' : 'Suspend this class'}</DialogTitle>
+          <DialogDescription>
+            {suspended
+              ? 'Students can be marked present or absent again for this day.'
+              : 'Use this when the class is not held — a break, the instructor is away, or other circumstances. Any attendance marks saved for this day will be cleared, and absences won’t count.'}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setSuspendOpen(false)} disabled={suspending}>
+            Cancel
+          </Button>
+          <Button onClick={() => void toggleSuspend()} disabled={suspending}>
+            {suspending ? 'Saving…' : suspended ? 'Resume class' : 'Suspend class'}
+          </Button>
+        </DialogFooter>
+      </Dialog>
     </div>
   );
 }
