@@ -1,4 +1,6 @@
 'use client';
+export const runtime = 'edge';
+
 
 import { AdminDashboardView } from '@/components/dashboard/admin-dashboard-view';
 import { InstructorDashboardView } from '@/components/dashboard/instructor-dashboard-view';

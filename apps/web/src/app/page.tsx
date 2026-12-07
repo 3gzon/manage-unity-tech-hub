@@ -1,3 +1,5 @@
+export const runtime = 'edge';
+
 import Link from 'next/link';
 import type { HealthResponse } from '@unity/types';
 import { api } from '@/lib/api-client';

@@ -1,4 +1,6 @@
 'use client';
+export const runtime = 'edge';
+
 
 import { Suspense } from 'react';
 import { InstructorAttendanceContent } from '@/components/attendance/instructor-attendance-content';

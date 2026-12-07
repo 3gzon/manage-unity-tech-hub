@@ -1,4 +1,6 @@
 'use client';
+export const runtime = 'edge';
+
 
 import { useAuth } from '@/lib/auth/auth-context';
 import { useRouter } from 'next/navigation';
