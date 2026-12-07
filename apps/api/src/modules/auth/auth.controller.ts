@@ -62,7 +62,12 @@ export class AuthController {
   ): Promise<void> {
     const refreshToken = dto.refreshToken ?? req.cookies?.[REFRESH_TOKEN_COOKIE];
     await this.authService.logout(refreshToken, user.id, this.getIp(req));
-    res.clearCookie(REFRESH_TOKEN_COOKIE, { path: '/api/auth' });
+    const crossSite = process.env.NODE_ENV === 'production';
+    res.clearCookie(REFRESH_TOKEN_COOKIE, {
+      path: '/api/auth',
+      secure: crossSite,
+      sameSite: crossSite ? 'none' : 'lax',
+    });
   }
 
   @Public()
@@ -92,10 +97,11 @@ export class AuthController {
   }
 
   private setRefreshCookie(res: Response, refreshToken: string) {
+    const crossSite = process.env.NODE_ENV === 'production';
     res.cookie(REFRESH_TOKEN_COOKIE, refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      secure: crossSite,
+      sameSite: crossSite ? 'none' : 'lax',
       path: '/api/auth',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
