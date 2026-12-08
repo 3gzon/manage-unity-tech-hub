@@ -69,11 +69,7 @@ export class MailService {
   private transporter: ReturnType<typeof nodemailer.createTransport> | null = null;
 
   private getResend(): Resend | null {
-    const raw = process.env.RESEND_API_KEY;
-    const key = raw?.trim();
-    this.logger.log(
-      `RESEND_API_KEY check: present=${!!raw} rawLength=${raw?.length ?? 0} trimmedLength=${key?.length ?? 0}`,
-    );
+    const key = process.env.RESEND_API_KEY?.trim();
     if (!key) return null;
     if (!this.resend) {
       this.resend = new Resend(key);
